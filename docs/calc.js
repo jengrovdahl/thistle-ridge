@@ -6,7 +6,7 @@ function roomArea(r){const L=n$(r.len),W=n$(r.wid),H=n$(r.ht);return{walls:Math.
 function areas(rooms){const a={walls:0,ceil:0};(rooms||[]).forEach(r=>{const x=roomArea(r);a.walls+=x.walls;a.ceil+=x.ceil;});a.walls=Math.round(a.walls);a.ceil=Math.round(a.ceil);a.both=a.walls+a.ceil;return a;}
 function calcLine(l,rooms){
   if(l.type==='flat')return{qty:1,unit:'job',price:r2(l.rate),total:r2(l.rate),cost:0};
-  const qty=l.type==='sqft'&&l.src&&l.src!=='manual'?areas(rooms)[l.src]:n$(l.qty);
+  const qty=l.type==='sqft'&&l.src&&l.src!=='manual'&&(rooms||[]).length?areas(rooms)[l.src]:n$(l.qty);
   if(l.type==='material'){const price=r2(n$(l.cost)*(1+n$(l.markup)/100));return{qty,unit:l.unit||'each',price,total:r2(qty*price),cost:r2(qty*n$(l.cost))};}
   return{qty,unit:l.type==='labor'?'hour':(l.unit||'sq ft'),price:n$(l.rate),total:r2(qty*n$(l.rate)),cost:0};
 }
