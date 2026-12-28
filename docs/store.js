@@ -2,6 +2,7 @@
 // item by item, so two people using the app do not overwrite each other.
 const LISTS=['catalog','customers','quotes','jobs','invoices','payments','expenses','recurring','mileage','routes','pending'];
 const KEYS=[...LISTS,'settings'];
+const API=window.TRS_API||'https://thistle-ridge.jengrovdahl.workers.dev';
 const eq=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
 function mergeObj(b,m,t){b=b||{};const o={...t};for(const k of new Set([...Object.keys(b),...Object.keys(m)])){if(!eq(m[k],b[k])){if(m[k]===undefined)delete o[k];else o[k]=m[k];}}return o;}
 function merge3(base,mine,theirs){
@@ -25,7 +26,7 @@ const Store={D:{},subs:new Set(),offline:false,error:'',preview:!!window.TRS_PRE
   cache(k){const d=this.D[k];if(this.preview)return;IDB.put(k,{rev:d.rev,base:d.base,data:d.data,dirty:d.dirty}).then(ok=>{if(!ok&&d.dirty&&this.offline)this.error='This device could not save a copy. Stay on this page until you are back online.';});},
   set(k,v){const d=this.D[k]||(this.D[k]={rev:0,base:null,data:null,dirty:false});const n=typeof v==='function'?v(d.data):v;if(n===d.data)return;d.data=n;d.dirty=true;this.cache(k);this.emit();
     if(!this.preview){clearTimeout(this.timers[k]);this.timers[k]=setTimeout(()=>this.push(k),700);}},
-  async call(p,o={}){const r=await fetch(p,{...o});if(r.status===409)return{conflict:await r.json()};if(!r.ok){const e=new Error('HTTP '+r.status);e.status=r.status;throw e;}return r.json();},
+  async call(p,o={}){const r=await fetch(API+p,o);if(r.status===409)return{conflict:await r.json()};if(!r.ok){const e=new Error('HTTP '+r.status);e.status=r.status;throw e;}return r.json();},
   fail(e){if(e.status===413)this.error='That file is too big to save.';this.offline=true;this.emit();},
   async push(k){const d=this.D[k];if(!d||!d.dirty||this.busy[k])return;this.busy[k]=true;
     try{for(let i=0;i<6&&d.dirty;i++){const snap=d.data;

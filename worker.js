@@ -1,4 +1,4 @@
-// Thistle Ridge Services: serves the app (public/) and stores its data in Cloudflare D1.
+// Thistle Ridge Services: stores the app's data in Cloudflare D1. The app itself is in docs/, served by GitHub Pages.
 // Open by address, no sign-in, by the owner's choice.
 const CHUNK = 400000, MAX = 12e6;
 let ready = false;
@@ -47,10 +47,16 @@ async function api(req, env, url) {
   }
   return J({ error: 'not found' }, 404);
 }
+const SITE = 'https://jengrovdahl.github.io', APP = SITE + '/thistle-ridge/';
 export default {
   async fetch(req, env) {
     const url = new URL(req.url);
-    if (!url.pathname.startsWith('/api/')) return env.ASSETS.fetch(req);
-    try { return await api(req, env, url); } catch (e) { console.error(e); return J({ error: 'server error' }, 500); }
+    if (!url.pathname.startsWith('/api/')) return Response.redirect(APP, 302);
+    const from = req.headers.get('Origin'), ok = from === SITE || (env.DEV_ORIGIN && from === env.DEV_ORIGIN);
+    const cors = ok ? { 'Access-Control-Allow-Origin': from, 'Access-Control-Allow-Methods': 'GET, PUT', 'Access-Control-Allow-Headers': 'Content-Type', 'Access-Control-Max-Age': '86400', Vary: 'Origin' } : {};
+    if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors });
+    let r; try { r = await api(req, env, url); } catch (e) { console.error(e); r = J({ error: 'server error' }, 500); }
+    for (const k in cors) r.headers.set(k, cors[k]);
+    return r;
   }
 };
