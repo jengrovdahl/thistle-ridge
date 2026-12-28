@@ -21,6 +21,8 @@ function invTotals(v){const sub=r2((v.lines||[]).reduce((s,l)=>s+r2(l.total),0))
 // Mileage rates by the date of the trip. Add a line when the IRS changes it.
 const IRS=[['2026-07-01',.76],['2026-01-01',.725],['2025-01-01',.70],['2024-01-01',.67]];
 const irsRate=d=>(IRS.find(x=>(d||'9999')>=x[0])||IRS[IRS.length-1])[1];
+// A day worked for another company. The day can override whether the company pays for the break.
+function workPay(x,co){const m=t=>{const[a,b]=String(t||'').split(':');return +a*60+ +b;};let e=m(x.end)-m(x.start);if(!isFinite(e))e=0;if(e<0)e+=1440;const paidBreak=x.breakPay?x.breakPay==='paid':!!(co&&co.paidBreak),hours=Math.max(0,e-(paidBreak?0:n$(x.brk)))/60;return{hours,pay:r2(hours*n$(x.rate)),paidBreak};}
 const paidFor=(jobId,payments)=>r2(payments.filter(p=>p.jobId===jobId).reduce((s,p)=>s+(p.refund?-1:1)*n$(p.amount),0));
 function jobMoney(j,d){
   const inv=d.invoices.find(i=>i.jobId===j.id&&!i.void),q=d.quotes.find(x=>x.id===j.quoteId);
@@ -29,4 +31,4 @@ function jobMoney(j,d){
   const mile=r2(trips.reduce((s,m)=>s+n$(m.deduction),0)),profit=r2(total-tax-exp-mile),hours=n$(j.hours);
   return{inv,q,total,tax,paid,bal:r2(total-paid),exp,mile,miles:trips.reduce((s,m)=>s+n$(m.miles),0),profit,hours,perHour:hours?r2(profit/hours):null};
 }
-if(typeof module!=='undefined')module.exports={n$,r2,areas,calcLine,quoteTotals,invTotals,irsRate,jobMoney,paidFor};
+if(typeof module!=='undefined')module.exports={n$,r2,areas,calcLine,quoteTotals,workPay,invTotals,irsRate,jobMoney,paidFor};

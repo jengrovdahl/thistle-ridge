@@ -1,6 +1,6 @@
 // Data layer. Every list is kept on this device and synced. Edits made offline are merged in later,
 // item by item, so two people using the app do not overwrite each other.
-const LISTS=['catalog','customers','quotes','jobs','invoices','payments','expenses','recurring','mileage','routes','pending'];
+const LISTS=['catalog','customers','quotes','jobs','invoices','payments','expenses','recurring','mileage','routes','pending','companies','hours','checks'];
 const KEYS=[...LISTS,'settings'];
 const API=window.TRS_API||'https://thistle-ridge.jengrovdahl.workers.dev';
 const eq=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
