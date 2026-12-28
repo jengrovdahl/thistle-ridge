@@ -36,3 +36,4 @@ h2{font-family:'Libre Baskerville',serif;font-size:21px}h3{font-size:15px;font-w
 .ck{display:flex;gap:9px;align-items:center;font-weight:700;margin-bottom:12px}.ck input{width:18px;height:18px;accent-color:var(--p)}
 .ed{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:16px;align-items:start}.ed .st{position:sticky;top:14px}
 @media(max-width:899px){.ed{grid-template-columns:minmax(0,1fr)}.ed .st{position:static}.g3{grid-template-columns:1fr 1fr}}
+.pd{width:22px;height:22px;accent-color:var(--gr);cursor:pointer}
