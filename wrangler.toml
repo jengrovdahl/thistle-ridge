@@ -1,0 +1,11 @@
+name = "thistle-ridge"
+main = "worker.js"
+compatibility_date = "2026-08-01"
+
+[assets]
+directory = "./public"
+
+# No database_id on purpose: Cloudflare creates the database on the first deploy.
+[[d1_databases]]
+binding = "DB"
+database_name = "thistle-ridge"
