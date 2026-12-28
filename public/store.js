@@ -19,14 +19,14 @@ const IDB={db:null,
   all(){return new Promise(r=>{if(!IDB.db)return r([]);const s=IDB.db.transaction('d').objectStore('d'),k=s.getAllKeys(),v=s.getAll();v.onsuccess=()=>r(k.result.map((x,i)=>[x,v.result[i]]));v.onerror=()=>r([]);});},
   put(k,v){return new Promise(r=>{if(!IDB.db)return r(false);try{const t=IDB.db.transaction('d','readwrite');t.objectStore('d').put(v,k);t.oncomplete=()=>r(true);t.onerror=t.onabort=()=>r(false);}catch(e){r(false);}});}};
 const ls={get(k){try{return localStorage.getItem(k);}catch(e){return null;}},set(k,v){try{localStorage.setItem(k,v);}catch(e){}},del(k){try{localStorage.removeItem(k);}catch(e){}}};
-const Store={D:{},subs:new Set(),offline:false,error:'',key:'',preview:!!window.TRS_PREVIEW,timers:{},busy:{},
+const Store={D:{},subs:new Set(),offline:false,error:'',preview:!!window.TRS_PREVIEW,timers:{},busy:{},
   emit(){this.subs.forEach(f=>f());},
   get(k){return (this.D[k]||{}).data;},
   cache(k){const d=this.D[k];if(this.preview)return;IDB.put(k,{rev:d.rev,base:d.base,data:d.data,dirty:d.dirty}).then(ok=>{if(!ok&&d.dirty&&this.offline)this.error='This device could not save a copy. Stay on this page until you are back online.';});},
   set(k,v){const d=this.D[k]||(this.D[k]={rev:0,base:null,data:null,dirty:false});const n=typeof v==='function'?v(d.data):v;if(n===d.data)return;d.data=n;d.dirty=true;this.cache(k);this.emit();
     if(!this.preview){clearTimeout(this.timers[k]);this.timers[k]=setTimeout(()=>this.push(k),700);}},
-  async call(p,o={}){const r=await fetch(p,{...o,headers:{...(o.headers||{}),'X-Key':this.key}});if(r.status===409)return{conflict:await r.json()};if(!r.ok){const e=new Error('HTTP '+r.status);e.status=r.status;throw e;}return r.json();},
-  fail(e){if(e.status===413)this.error='That file is too big to save.';else if(e.status===401)this.error='This device has lost its access. Open the private link again.';this.offline=true;this.emit();},
+  async call(p,o={}){const r=await fetch(p,{...o});if(r.status===409)return{conflict:await r.json()};if(!r.ok){const e=new Error('HTTP '+r.status);e.status=r.status;throw e;}return r.json();},
+  fail(e){if(e.status===413)this.error='That file is too big to save.';this.offline=true;this.emit();},
   async push(k){const d=this.D[k];if(!d||!d.dirty||this.busy[k])return;this.busy[k]=true;
     try{for(let i=0;i<6&&d.dirty;i++){const snap=d.data;
       const r=await this.call('/api/doc?k='+k,{method:'PUT',body:JSON.stringify({base:d.rev,data:snap})});
@@ -40,17 +40,12 @@ const Store={D:{},subs:new Set(),offline:false,error:'',key:'',preview:!!window.
       this.offline=false;this.emit();return true;}catch(e){this.fail(e);return false;}},
   flush(){for(const k in this.D)if(this.D[k].dirty)this.push(k);},
   pending(){return Object.values(this.D).filter(d=>d.dirty).length;},
-  link(){return location.origin+'/#k='+this.key;},
-  // returns 'ok' or 'locked' or 'nonet'
   async start(defaults){
     KEYS.forEach(k=>this.D[k]={rev:0,base:null,data:defaults[k]!==undefined?defaults[k]:[],dirty:false});
     if(this.preview)return 'ok';
     await IDB.open();const saved=await IDB.all();saved.forEach(([k,v])=>{if(KEYS.includes(k)||v.dirty)this.D[k]=v;});
-    const hk=(location.hash.match(/k=([\w-]{24,})/)||[])[1];this.key=hk||ls.get('trs_key')||'';
-    let st;try{st=await this.call('/api/status');}catch(e){this.offline=true;return this.key&&saved.length?this.run('ok'):'nonet';}
-    if(!st.claimed){this.key=this.key||(crypto.randomUUID()+crypto.randomUUID()).replace(/-/g,'');try{await this.call('/api/claim',{method:'POST'});}catch(e){return e.status===403?'locked':'nonet';}}
-    else if(!st.ok)return 'locked';
-    ls.set('trs_key',this.key);if(!hk)history.replaceState({},'',location.pathname+location.search+'#k='+this.key);
+    if(location.hash)history.replaceState({},'',location.pathname+location.search);ls.del('trs_key');
+    try{await this.call('/api/status');}catch(e){this.offline=true;return saved.length?this.run('ok'):'nonet';}
     const ok=await this.pull();
     if(ok)for(const k of ['catalog','settings'])if(this.D[k].rev===0&&!this.D[k].dirty){this.D[k].dirty=true;this.push(k);}
     return this.run('ok');},

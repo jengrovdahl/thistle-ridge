@@ -1,13 +1,11 @@
 // Thistle Ridge Services: serves the app (public/) and stores its data in Cloudflare D1.
-// The first device to open the app creates a private key. Every later request must carry it.
+// Open by address, no sign-in, by the owner's choice.
 const CHUNK = 400000, MAX = 12e6;
 let ready = false;
 const J = (o, s = 200) => new Response(JSON.stringify(o), { status: s, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } });
-const hash = async t => [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(t)))].map(b => b.toString(16).padStart(2, '0')).join('');
 async function schema(db) {
   if (ready) return;
   await db.batch([
-    db.prepare('CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v TEXT)'),
     db.prepare('CREATE TABLE IF NOT EXISTS docs (k TEXT PRIMARY KEY, rev INTEGER NOT NULL, wid TEXT NOT NULL)'),
     db.prepare('CREATE TABLE IF NOT EXISTS chunks (wid TEXT, part INTEGER, data TEXT, PRIMARY KEY (wid, part))')
   ]);
@@ -19,16 +17,8 @@ async function readDoc(db, k) {
 }
 async function api(req, env, url) {
   const db = env.DB; await schema(db);
-  const path = url.pathname, given = req.headers.get('X-Key') || '';
-  const row = await db.prepare("SELECT v FROM meta WHERE k='key'").first();
-  if (path === '/api/status') return J({ claimed: !!row, ok: !!row && !!given && (await hash(given)) === row.v });
-  if (path === '/api/claim' && req.method === 'POST') {
-    if (given.length < 24) return J({ error: 'bad key' }, 400);
-    await db.prepare("INSERT OR IGNORE INTO meta (k,v) VALUES ('key',?)").bind(await hash(given)).run();
-    const now = await db.prepare("SELECT v FROM meta WHERE k='key'").first();
-    return now.v === await hash(given) ? J({ ok: true }) : J({ error: 'already claimed' }, 403);
-  }
-  if (!row || !given || (await hash(given)) !== row.v) return J({ error: 'no access' }, 401);
+  const path = url.pathname;
+  if (path === '/api/status') return J({ ok: true });
   if (path === '/api/revs') {
     const { results } = await db.prepare("SELECT k, rev FROM docs WHERE k NOT LIKE 'rcpt%'").all();
     return J(Object.fromEntries(results.map(r => [r.k, r.rev])));
