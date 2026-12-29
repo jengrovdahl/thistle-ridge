@@ -108,12 +108,14 @@ function CheckPic({x,on,label}){const[o,setO]=useState(false);return h(Fragment,
 function CheckPicBox({x,on,close}){const p=useCheckPics(x,true);return h(Modal,{t:'Check image',close},p.ui,h(Foot,{close,ok:()=>{const old=x.imgKey,k=p.commit();if(k!==(old||'')){on(k);dropImg(old);toast(k?'Check image saved':'Check image removed');}close();}}));}
 function CustPick({v,on,l:lab='Customer',none='Choose a customer'}){const[add,setAdd]=useState(false);const[l]=useDoc('customers');
   return h(Fragment,null,h(F,{l:lab},h(Sel,{v,on:x=>x==='+'?setAdd(true):on(cust(x)||null),o:[['',none],...[...l].sort((a,b)=>a.name.localeCompare(b.name)).map(c=>[c.id,c.name]),['+','+ Add a new customer']]})),add&&h(CustomerForm,{close:()=>setAdd(false),saved:on}));}
-function Customers({go}){const[l]=useDoc('customers');const[q,setQ]=useState('');const[ed,setEd]=useState(null);const[open,setOpen]=useState(null);const d=data();
+// A payment belongs to the job's customer. With no customer on it, it belongs to whoever wrote the check.
+const paidBy=p=>p.custId||(Store.get('jobs').find(j=>j.id===p.jobId)||{}).custId||p.payorId||'';
+function Customers({go}){useDoc('payments');useDoc('jobs');const[l]=useDoc('customers');const[q,setQ]=useState('');const[ed,setEd]=useState(null);const[open,setOpen]=useState(null);const d=data();
   const v=l.filter(c=>[c.name,c.phone,c.address,c.email].join(' ').toLowerCase().includes(q.toLowerCase())).sort((a,b)=>a.name.localeCompare(b.name));
   return h('div',{className:'pg'},h(Hd,{t:'Customers'},h(B,{on:()=>setEd({})},'+ Add customer')),l.length>0&&h(In,{v:q,on:setQ,placeholder:'Search customers','aria-label':'Search customers',style:{maxWidth:320,marginBottom:12}}),
     !l.length&&h(Empty,{t:'No customers yet'},'Add one here, or while you are writing a quote.'),
-    v.map(c=>{const qs=d.quotes.filter(x=>x.custId===c.id),js=d.jobs.filter(x=>x.custId===c.id&&x.status!=='Cancelled'),bal=r2(js.reduce((s,j)=>{const m=jobMoney(j,d);return s+(m.inv?m.bal:0);},0));
-      return h('div',{className:'card',key:c.id},h('div',{className:'li'},h('div',null,h('b',null,c.name),h('div',{className:'mu'},[c.phone,c.email,c.address].filter(Boolean).join(' · ')||'No contact info')),h('div',{className:'r'},bal>0&&h(Tag,{c:'a'},'Owes '+f$(bal)),h('div',null,h('button',{className:'lnk',onClick:()=>setOpen(open===c.id?null:c.id)},qs.length+' quote'+(qs.length===1?'':'s')),h('button',{className:'lnk',onClick:()=>setEd(c)},'Edit'),h(DelLink,{k:'customers',x:c})))),
+    v.map(c=>{const qs=d.quotes.filter(x=>x.custId===c.id),js=d.jobs.filter(x=>x.custId===c.id&&x.status!=='Cancelled'),bal=r2(js.reduce((s,j)=>{const m=jobMoney(j,d);return s+(m.inv?m.bal:0);},0)),pp=d.payments.filter(p=>paidBy(p)===c.id),sum=a=>r2(a.reduce((s,p)=>s+(p.refund?-1:1)*n$(p.amount),0)),paid=sum(pp),yr=sum(pp.filter(p=>(p.date||'').startsWith(today().slice(0,4)))),np=pp.filter(p=>!p.refund).length;
+      return h('div',{className:'card',key:c.id},h('div',{className:'li'},h('div',null,h('b',null,c.name),h('div',{className:'mu'},[c.phone,c.email,c.address].filter(Boolean).join(' · ')||'No contact info')),h('div',{className:'r'},h('div',{className:'big',style:{color:paid>0?'var(--gr)':undefined}},f$(paid)),h('div',{className:'mu'},pp.length?'total paid, '+np+(np===1?' payment':' payments')+(yr!==paid?', '+f$(yr)+' this year':''):'no payments yet'),bal>0&&h(Tag,{c:'a'},'Owes '+f$(bal)),h('div',null,h('button',{className:'lnk',onClick:()=>setOpen(open===c.id?null:c.id)},qs.length+' quote'+(qs.length===1?'':'s')),h('button',{className:'lnk',onClick:()=>setEd(c)},'Edit'),h(DelLink,{k:'customers',x:c})))),
         open===c.id&&h('div',{style:{marginTop:10}},qs.map(x=>h('div',{key:x.id,className:'tot'},h('button',{className:'lnk',onClick:()=>go('quotes',x.id)},'#'+x.num+' '+(x.job||'Untitled')),h('span',null,qStatus(x)[0]+' · '+f$(quoteTotals(x).total)))),c.notes&&h('div',{className:'mu'},c.notes)));}),
     ed&&h(CustomerForm,{c:ed.id?ed:null,close:()=>setEd(null)}));}
 
@@ -515,7 +517,7 @@ function SendDoc({what,num:no,to,pdf,text,close,sent}){const biz=Store.get('sett
 function printPdf(d){d.autoPrint();const u=URL.createObjectURL(d.output('blob')),w=window.open(u,'_blank');if(!w)save(d.output('blob'),'print.pdf');setTimeout(()=>URL.revokeObjectURL(u),300000);}
 
 // ---------- keeping every device on the newest version ----------
-const VERSION=28;let newer=false;
+const VERSION=29;let newer=false;
 async function checkVersion(){if(Store.preview)return;try{const v=(await(await fetch('version.json?t='+Date.now(),{cache:'no-store'})).json()).v;if(v!==VERSION&&!newer){newer=true;Store.emit();}}catch(e){}}
 async function updateNow(){try{sessionStorage.setItem('trs_up',String(Date.now()));}catch(e){}await Promise.all(['./','app.js','store.js','calc.js','style.css'].map(f=>fetch(f,{cache:'reload'}).catch(()=>{})));location.reload();}
 // Only updates by itself when nobody is in the middle of something.
