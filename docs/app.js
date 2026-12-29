@@ -460,7 +460,7 @@ function SendDoc({what,num:no,to,pdf,text,close,sent}){const biz=Store.get('sett
 function printPdf(d){d.autoPrint();const u=URL.createObjectURL(d.output('blob')),w=window.open(u,'_blank');if(!w)save(d.output('blob'),'print.pdf');setTimeout(()=>URL.revokeObjectURL(u),300000);}
 
 // ---------- keeping every device on the newest version ----------
-const VERSION=22;let newer=false;
+const VERSION=23;let newer=false;
 async function checkVersion(){if(Store.preview)return;try{const v=(await(await fetch('version.json?t='+Date.now(),{cache:'no-store'})).json()).v;if(v!==VERSION&&!newer){newer=true;Store.emit();}}catch(e){}}
 async function updateNow(){try{sessionStorage.setItem('trs_up',String(Date.now()));}catch(e){}await Promise.all(['./','app.js','store.js','calc.js','style.css'].map(f=>fetch(f,{cache:'reload'}).catch(()=>{})));location.reload();}
 // Only updates by itself when nobody is in the middle of something.

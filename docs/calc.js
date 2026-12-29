@@ -19,8 +19,8 @@ function quoteTotals(q){
 }
 function invTotals(v){const sub=r2((v.lines||[]).reduce((s,l)=>s+r2(l.total),0)),disc=Math.min(Math.max(sub,0),r2(v.disc)),tax=r2((sub-disc)*n$(v.taxRate)/100);return{sub,disc,tax,total:r2(sub-disc+tax)};}
 // Mileage rates by the date of the trip. Add a line when the IRS changes it.
-const IRS=[['2026-07-01',.76],['2026-01-01',.725],['2025-01-01',.70],['2024-01-01',.67]];
-const irsRate=d=>(IRS.find(x=>(d||'9999')>=x[0])||IRS[IRS.length-1])[1];
+const IRS=[['2027-01-01',.765],['2026-07-01',.76],['2026-01-01',.725],['2025-01-01',.70],['2024-01-01',.67]];
+const irsRate=d=>(IRS.find(x=>(d||new Date().toLocaleDateString('en-CA'))>=x[0])||IRS[IRS.length-1])[1];
 // A day worked for another company. The day can override whether the company pays for the break.
 function workPay(x,co){const m=t=>{const[a,b]=String(t||'').split(':');return +a*60+ +b;};let e=m(x.end)-m(x.start);if(!isFinite(e))e=0;if(e<0)e+=1440;const paidBreak=x.breakPay?x.breakPay==='paid':!!(co&&co.paidBreak),hours=Math.max(0,e-(paidBreak?0:n$(x.brk)))/60;return{hours,pay:x.companyId==='own'?0:r2(hours*n$(x.rate)),paidBreak};}
 const paidFor=(jobId,payments)=>!jobId?0:r2(payments.filter(p=>p.jobId===jobId).reduce((s,p)=>s+(p.refund?-1:1)*n$(p.amount),0));
