@@ -91,7 +91,7 @@ const dropImg=k=>{if(k&&!imgUsed(k))Store.set(k,'');};
 // Shows a picture or a PDF on the screen, with a button for a full tab.
 const blobOf=d=>{const[a,b]=d.split(','),s=atob(b),u=new Uint8Array(s.length);for(let i=0;i<s.length;i++)u[i]=s.charCodeAt(i);return new Blob([u],{type:(a.match(/data:([^;,]+)/)||[])[1]||'application/pdf'});};
 function Viewer({d,alt}){const[u,setU]=useState('');useEffect(()=>{const x=URL.createObjectURL(blobOf(d));setU(x);return()=>setTimeout(()=>URL.revokeObjectURL(x),60000);},[d]);if(!u)return null;
-  return h('div',{style:{marginBottom:10}},d.startsWith('data:image')?h('img',{src:u,alt,style:{width:'100%',borderRadius:8,display:'block'}}):h('iframe',{src:u,title:alt,style:{width:'100%',height:'60vh',border:'1px solid var(--bo)',borderRadius:8}}),h('a',{href:u,target:'_blank',rel:'noopener',className:'lnk',style:{display:'inline-block',padding:'6px 0'}},'Open full size'));}
+  return h('div',{style:{marginBottom:10}},d.startsWith('data:image')?h('img',{src:u,alt,style:{width:'100%',borderRadius:8,display:'block'}}):h('iframe',{src:u+'#view=FitH',title:alt,style:{width:'100%',height:'60vh',border:'1px solid var(--bo)',borderRadius:8}}),h('a',{href:u,target:'_blank',rel:'noopener',className:'lnk',style:{display:'inline-block',padding:'6px 0'}},'Open full size'));}
 function useCheckPics(x,large){const[l,setL]=useState(x.imgKey?undefined:[]);const[msg,setMsg]=useState('');const[big,setBig]=useState('');const dirty=useRef(false),file=useRef();
   useEffect(()=>{if(x.imgKey)Store.blob(x.imgKey).then(d=>setL(d?JSON.parse(d):[]),()=>{setL(null);});},[]);
   const add=async ev=>{const fs=[...ev.target.files];ev.target.value='';if(!fs.length)return;setMsg('Adding…');try{const n=[];for(const f of fs)n.push(await shrink(f));dirty.current=true;setL(o=>[...(o||[]),...n]);setMsg('');}catch(e){setMsg(e.message);}};
@@ -515,7 +515,7 @@ function SendDoc({what,num:no,to,pdf,text,close,sent}){const biz=Store.get('sett
 function printPdf(d){d.autoPrint();const u=URL.createObjectURL(d.output('blob')),w=window.open(u,'_blank');if(!w)save(d.output('blob'),'print.pdf');setTimeout(()=>URL.revokeObjectURL(u),300000);}
 
 // ---------- keeping every device on the newest version ----------
-const VERSION=27;let newer=false;
+const VERSION=28;let newer=false;
 async function checkVersion(){if(Store.preview)return;try{const v=(await(await fetch('version.json?t='+Date.now(),{cache:'no-store'})).json()).v;if(v!==VERSION&&!newer){newer=true;Store.emit();}}catch(e){}}
 async function updateNow(){try{sessionStorage.setItem('trs_up',String(Date.now()));}catch(e){}await Promise.all(['./','app.js','store.js','calc.js','style.css'].map(f=>fetch(f,{cache:'reload'}).catch(()=>{})));location.reload();}
 // Only updates by itself when nobody is in the middle of something.
