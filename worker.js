@@ -15,7 +15,31 @@ async function readDoc(db, k) {
   const { results } = await db.prepare('SELECT d.rev AS rev, c.data AS data FROM docs d JOIN chunks c ON c.wid=d.wid WHERE d.k=? ORDER BY c.part').bind(k).all();
   return results.length ? { rev: results[0].rev, data: JSON.parse(results.map(r => r.data).join('')) } : { rev: 0, data: null };
 }
-// Reads a receipt or invoice photo. The key is a Cloudflare secret named ANTHROPIC_API_KEY and never reaches the browser.
+// The scanner key can be handed in once from the app. It is kept in its own table, and nothing here ever sends it back out.
+const AI = env => env.ANTHROPIC_URL || 'https://api.anthropic.com';
+async function aiKey(env, db) {
+  if (env.ANTHROPIC_API_KEY) return env.ANTHROPIC_API_KEY;
+  await db.prepare('CREATE TABLE IF NOT EXISTS secret (k TEXT PRIMARY KEY, v TEXT NOT NULL)').run();
+  const x = await db.prepare("SELECT v FROM secret WHERE k='ai'").first();
+  return x ? x.v : '';
+}
+const keyCheck = async (env, key) => (await fetch(AI(env) + '/v1/models?limit=1', { headers: { 'x-api-key': key, 'anthropic-version': '2023-06-01' } })).status;
+async function setKey(req, env, db) {
+  const from = req.headers.get('Origin');
+  if (from !== SITE && !(env.DEV_ORIGIN && from === env.DEV_ORIGIN)) return J({ error: 'Not allowed' }, 403);
+  let key = ''; try { key = String(JSON.parse((await req.text()).slice(0, 2000)).key || '').trim(); } catch { }
+  if (!/^sk-ant-[A-Za-z0-9_-]{20,300}$/.test(key)) return J({ error: 'That does not look like an Anthropic key' }, 400);
+  const old = await aiKey(env, db);
+  if (old === key) return J({ ready: true });
+  // A working key cannot be swapped out by a stranger. A new one is taken only when the old one has stopped working.
+  if (old && (await keyCheck(env, old)) !== 401) return J({ error: 'Scanning is already on' }, 409);
+  const st = await keyCheck(env, key);
+  if (st === 401 || st === 403) return J({ error: 'Anthropic did not accept that key' }, 400);
+  if (st !== 200) return J({ error: 'Could not check the key. Try again in a minute' }, 502);
+  await db.prepare("INSERT INTO secret (k,v) VALUES ('ai',?) ON CONFLICT(k) DO UPDATE SET v=excluded.v").bind(key).run();
+  return J({ ready: true });
+}
+// Reads a receipt or invoice photo. The key never reaches the browser.
 const CATS = 'Advertising; Building, Equipment & Tools; Car & Truck; Contract Labor; Cost of Goods Sold; Insurance; Interest; Meals & Entertainment; Membership & Dues; Office Supplies; Rent / Lease; Repairs & Maintenance; Subscriptions; Supplies; Taxes & Licenses; Utilities; Wages; Other';
 const DAILY = 100;
 const FOR = { thistle: 'a drywall and painting contractor', henhouse: 'a cottage food and homestead business' };
@@ -23,7 +47,7 @@ const PROMPT = (m, who) => `This is ${m === 'invoice' ? 'an invoice' : 'a receip
 async function scan(req, env, db) {
   const from = req.headers.get('Origin');
   if (from !== SITE && !(env.DEV_ORIGIN && from === env.DEV_ORIGIN)) return J({ error: 'Not allowed' }, 403);
-  if (!env.ANTHROPIC_API_KEY) return J({ error: 'Scanning is not turned on yet' }, 503);
+  const key = await aiKey(env, db); if (!key) return J({ error: 'Scanning is not turned on yet' }, 503);
   const text = await req.text(); if (text.length > 8e6) return J({ error: 'That photo is too big' }, 413);
   let b; try { b = JSON.parse(text); } catch { return J({ error: 'Bad request' }, 400); }
   if (typeof b.image !== 'string' || !/^[A-Za-z0-9+/=]{100,}$/.test(b.image)) return J({ error: 'That is not a photo' }, 400);
@@ -32,7 +56,7 @@ async function scan(req, env, db) {
   await db.prepare('CREATE TABLE IF NOT EXISTS usage (k TEXT PRIMARY KEY, n INTEGER NOT NULL)').run();
   const u = await db.prepare('INSERT INTO usage (k,n) VALUES (?,1) ON CONFLICT(k) DO UPDATE SET n=n+1 RETURNING n').bind(day).first();
   if (u.n > DAILY) return J({ error: 'The daily limit of ' + DAILY + ' scans was reached' }, 429);
-  const r = await fetch((env.ANTHROPIC_URL || 'https://api.anthropic.com') + '/v1/messages', { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-api-key': env.ANTHROPIC_API_KEY, 'anthropic-version': '2023-06-01' },
+  const r = await fetch(AI(env) + '/v1/messages', { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-api-key': key, 'anthropic-version': '2023-06-01' },
     body: JSON.stringify({ model: 'claude-sonnet-5-5', max_tokens: 2000, messages: [{ role: 'user', content: [{ type: 'image', source: { type: 'base64', media_type: ['image/png', 'image/webp', 'image/gif'].includes(b.type) ? b.type : 'image/jpeg', data: b.image } }, { type: 'text', text: PROMPT(b.mode, b.app) }] }] }) });
   const d = await r.json().catch(() => ({}));
   if (!r.ok) { console.error('scan', r.status, d.error && d.error.message); return J({ error: r.status === 401 ? 'The scanning key was not accepted' : /credit/i.test((d.error || {}).message || '') ? 'The Anthropic account is out of credit' : 'The scanner is busy. Try again in a minute' }, 502); }
@@ -43,7 +67,8 @@ async function api(req, env, url) {
   const db = env.DB; await schema(db);
   const path = url.pathname;
   if (path === '/api/status') return J({ ok: true });
-  if (path === '/api/scan') return req.method === 'POST' ? scan(req, env, db) : J({ ready: !!env.ANTHROPIC_API_KEY });
+  if (path === '/api/scan') return req.method === 'POST' ? scan(req, env, db) : J({ ready: !!(await aiKey(env, db)) });
+  if (path === '/api/key' && req.method === 'POST') return setKey(req, env, db);
   if (path === '/api/revs') {
     const { results } = await db.prepare("SELECT k, rev FROM docs WHERE k NOT LIKE 'rcpt%'").all();
     return J(Object.fromEntries(results.map(r => [r.k, r.rev])));
